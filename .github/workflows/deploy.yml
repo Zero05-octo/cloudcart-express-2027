@@ -42,8 +42,7 @@ jobs:
       - name: Run PyTest with Coverage (>80%)
         run: |
           cd src/web_app
-          pytest tests/ --cov=. --cov-fail-under=80 -v
-          python -m pytest tests/ --cov=. --cov-fail-under=80 -v
+          PYTHONPATH=. python -m pytest tests/ --cov=. --cov-fail-under=80 -v
 
   build-and-deploy:
     name: CD - Build Docker, Push ECR & Deploy ECS
