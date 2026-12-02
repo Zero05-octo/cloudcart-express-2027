@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CloudCart Express — GitHub CI/CD & ECS Fargate Portal</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body { background-color: #090D16; color: #F1F5F9; font-family: "Segoe UI", sans-serif; }
+        .nav-bar { background-color: rgba(15, 23, 42, 0.95); border-bottom: 1px solid #1E293B; }
+        .cc-card { background-color: #111827; border: 1px solid #1F2937; border-radius: 12px; }
+        .form-control, .form-select { background-color: #1F2937; border: 1px solid #374151; color: #F9FAFB; }
+        .form-control:focus, .form-select:focus { background-color: #1F2937; border-color: #38BDF8; color: #FFF; }
+    </style>
+</head>
+<body>
+<nav class="navbar navbar-dark nav-bar py-3 sticky-top">
+    <div class="container">
+        <a class="navbar-brand fw-bold text-info fs-4" href="/">
+            <i class="fa-solid fa-truck-fast me-2"></i>CloudCart <span class="badge bg-primary fs-6">Express</span>
+        </a>
+        <div class="d-flex gap-2 align-items-center">
+            <span class="badge bg-dark border border-secondary text-light">Host: <code>{{ hostname }}</code></span>
+            <span class="badge bg-dark border border-secondary text-warning">DB: <code>{{ table_name }}</code></span>
+            <span class="badge bg-info text-dark fw-bold">v{{ version }}</span>
+        </div>
+    </div>
+</nav>
+
+<div class="container my-4">
+    <div class="cc-card p-4 mb-4 d-md-flex justify-content-between align-items-center">
+        <div>
+            <span class="badge bg-success mb-2">Automated via GitHub Actions + Terraform + ECS Fargate</span>
+            <h2 class="fw-bold mb-1">Omnichannel Logistics & Shipment Dispatch Portal</h2>
+            <p class="text-secondary mb-0">Every <code>git push</code> to GitHub automatically tests, builds, and deploys this live web app.</p>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-lg-5">
+            <div class="cc-card p-4 h-100">
+                <h5 class="fw-bold mb-3"><i class="fa-solid fa-box-open text-info me-2"></i>Create New Shipment</h5>
+                <form onsubmit="event.preventDefault(); createShipment();">
+                    <div class="mb-3">
+                        <label class="form-label small text-secondary">Sender / Company Name</label>
+                        <input type="text" id="sName" class="form-control" required placeholder="e.g. PT Maju Jaya">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small text-secondary">Destination City</label>
+                        <input type="text" id="sDest" class="form-control" required placeholder="e.g. Jakarta, ID">
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <label class="form-label small text-secondary">Weight (kg)</label>
+                            <input type="number" step="0.1" id="sWeight" class="form-control" value="3.5" required>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small text-secondary">Shipping Tier</label>
+                            <select id="sTier" class="form-select">
+                                <option value="EXPRESS_AIR">EXPRESS_AIR</option>
+                                <option value="PRIORITY_FREIGHT">PRIORITY_FREIGHT</option>
+                                <option value="STANDARD">STANDARD</option>
+                            </select>
+                        </div>
+                    </div>
+                    <button type="submit" id="btnDispatch" class="btn btn-info text-dark fw-bold w-100 py-2">
+                        <i class="fa-solid fa-paper-plane me-1"></i> Dispatch Shipment
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <div class="col-lg-7">
+            <div class="cc-card p-4 h-100">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h5 class="fw-bold mb-0"><i class="fa-solid fa-list-check text-info me-2"></i>Live Shipments (DynamoDB)</h5>
+                    <button class="btn btn-sm btn-outline-info" onclick="loadShipments()"><i class="fa-solid fa-rotate me-1"></i> Refresh</button>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-dark table-hover align-middle mb-0">
+                        <thead>
+                            <tr class="text-secondary small">
+                                <th>Tracking ID</th>
+                                <th>Sender</th>
+                                <th>Destination</th>
+                                <th>Tier</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody id="shipmentsBody">
+                            <tr><td colspan="5" class="text-center text-secondary py-3">Loading shipments...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+async function createShipment() {
+    const btn = document.getElementById("btnDispatch");
+    btn.disabled = true;
+    const payload = {
+        sender_name: document.getElementById("sName").value,
+        destination: document.getElementById("sDest").value,
+        weight_kg: document.getElementById("sWeight").value,
+        shipping_tier: document.getElementById("sTier").value
+    };
+    try {
+        const res = await fetch("/api/shipments", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify(payload)
+        });
+        if (res.ok) {
+            document.getElementById("sName").value = "";
+            document.getElementById("sDest").value = "";
+            loadShipments();
+        }
+    } finally {
+        btn.disabled = false;
+    }
+}
+
+async function loadShipments() {
+    const res = await fetch("/api/shipments");
+    const data = await res.json();
+    const tbody = document.getElementById("shipmentsBody");
+    tbody.innerHTML = "";
+    data.shipments.forEach(s => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+            <td><code class="text-info">${s.tracking_id}</code></td>
+            <td>${s.sender_name}</td>
+            <td>${s.destination}</td>
+            <td><span class="badge bg-secondary">${s.shipping_tier}</span></td>
+            <td><span class="badge bg-success">${s.status}</span></td>
+        `;
+        tbody.appendChild(tr);
+    });
+}
+window.onload = loadShipments;
+</script>
+</body>
+</html>
